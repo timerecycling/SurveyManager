@@ -1,6 +1,7 @@
 from create_state import create_state
 from calc_area import calc_area
 from calc_dist import calc_dist
+from geofence import geofence
 from input_coords import input_coords
 from load_data import load_data
 from save_data import save_data
@@ -16,7 +17,7 @@ def main():
         print("1. View Coordinates")
         print("2. Distance")
         print("3. Area")
-        print("[Not Yet Implemented] 4. Geofence")
+        print("4. Geofence")
         print("5. Load Data")
         print("6. Save Coordinates")
         print("7. Input Coordinates")
@@ -30,7 +31,7 @@ def main():
         elif choice == "3":
             calc_area(state)
         elif choice == "4":
-            print("Geofence is not yet implemented.")
+            geofence(state)
         elif choice == "5":
             data, fname = load_data()
             if data:

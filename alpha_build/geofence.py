@@ -7,7 +7,7 @@ import webbrowser
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from survey_tool.select_coordinates import select_coordinates
+from select_coordinates import select_coordinates
 
 
 def geofence(state):
