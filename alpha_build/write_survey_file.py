@@ -3,8 +3,8 @@ import os
 import tempfile
 
 
+# Write coordinate data atomically as formatted UTF-8 JSON.
 def write_survey_file(filename, data):
-    """Write coordinate data atomically as formatted UTF-8 JSON."""
     destination_directory = os.path.dirname(os.path.abspath(filename))
     temporary_filename = None
 

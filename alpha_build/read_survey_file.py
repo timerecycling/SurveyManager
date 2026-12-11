@@ -2,8 +2,8 @@ import json
 import math
 
 
+# Build a JSON object while rejecting repeated keys.
 def _reject_duplicate_keys(pairs):
-    """Build a JSON object while rejecting repeated keys."""
     data = {}
 
     for key, value in pairs:
@@ -15,8 +15,8 @@ def _reject_duplicate_keys(pairs):
     return data
 
 
+# Read and validate a JSON coordinate file, returning None on failure.
 def read_survey_file(filename):
-    """Read and validate a JSON coordinate file, returning None on failure."""
     try:
         with open(filename, "r", encoding="utf-8") as survey_file:
             data = json.load(

@@ -10,8 +10,8 @@ from urllib.request import Request, urlopen
 from select_coordinates import select_coordinates
 
 
+# Display selected coordinates over OpenStreetMap tiles.
 def geofence(state):
-    """Display selected coordinates over OpenStreetMap tiles."""
     coordinates = select_coordinates(state, 3, "geofence mapping")
 
     if len(coordinates) < 3:

@@ -1,8 +1,5 @@
+# Validate coordinate records and ensure coordinate values are numeric.
 def validate_survey_data(data):
-    """
-    Validates that the data is a dictionary of coordinate records.
-    Each record must have 'coordname', 'latitude', and 'longitude' with valid numeric values.
-    """
     if not isinstance(data, dict):
         return False, "Data is not a dictionary."
 

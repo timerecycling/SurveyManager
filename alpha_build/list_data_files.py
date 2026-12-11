@@ -1,8 +1,8 @@
 import os
 
 
+# Display regular files in the project's data directory and return it.
 def list_data_files():
-    """Display regular files in the project's data directory and return it."""
     project_directory = os.path.dirname(os.path.dirname(__file__))
     data_directory = os.path.join(project_directory, "data")
 

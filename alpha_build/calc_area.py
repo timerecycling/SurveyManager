@@ -1,8 +1,8 @@
 import math
 from select_coordinates import select_coordinates
 
+# Calculate the spherical area enclosed by three or more coordinates.
 def spherical_area(coordinates):
-    """Calculates the spherical area enclosed by three or more coordinates."""
     if len(coordinates) < 3:
         return None
     
@@ -31,8 +31,8 @@ def spherical_area(coordinates):
     area_square_meters = abs(longitude_latitude_sum) * earth_radius_meters**2 / 2
     return area_square_meters
 
+# Calculate and display the spherical area for selected coordinates.
 def calc_area(state):
-    """Wrapper to calculate the spherical area enclosed by three or more coordinates."""
     coordinates = select_coordinates(state, 3, "area calculation")
     
     area = spherical_area(coordinates)

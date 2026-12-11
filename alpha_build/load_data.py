@@ -6,6 +6,7 @@ import os
 DATA_FILENAME = os.path.join(os.path.dirname(__file__), "coordinates.json")
 
 
+# Load coordinates from a JSON file and return them as a dictionary.
 def load_data(filename=None):
     if filename is None:
         filename = input(

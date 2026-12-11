@@ -1,5 +1,5 @@
+# Prompt for a coordinate source and return selected records in order.
 def select_coordinates(state, minimum, purpose):
-    """Prompt for a coordinate source and return selected records in order."""
     while True:
         print(f"\nSelect coordinates for {purpose}:")
         print("1. Session memory")

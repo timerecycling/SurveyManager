@@ -8,8 +8,8 @@ from save_data import save_data
 from view_coords import view_coords
 
 
+# Run the interactive survey-tool menu.
 def main():
-    """Run the interactive survey-tool menu."""
     state = create_state()
 
     while True:

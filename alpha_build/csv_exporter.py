@@ -1,8 +1,8 @@
 import csv
 import os
 
+# Export a list of coordinate dictionaries to a CSV file.
 def export_to_csv(coordinates, filename):
-    """Exports a list of coordinate dictionaries to a CSV file."""
     if not coordinates:
         print("No coordinates provided to export.")
         return False

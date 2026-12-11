@@ -1,8 +1,8 @@
 from select_coordinates import select_coordinates
 
 
+# Display selected coordinate records from session or file data.
 def view_coords(state):
-    """Display selected coordinate records from session or file data."""
     coordinates = select_coordinates(state, 1, "viewing")
 
     if len(coordinates) == 0:

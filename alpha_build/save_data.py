@@ -7,8 +7,8 @@ from write_survey_file import write_survey_file
 from csv_exporter import export_to_csv
 from validator import validate_survey_data
 
+# Save or export coordinates from session memory.
 def save_data(state):
-    """Save or export coordinates from session memory."""
     data_directory = list_data_files()
 
     if data_directory is None:

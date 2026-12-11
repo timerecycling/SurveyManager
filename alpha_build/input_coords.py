@@ -1,8 +1,8 @@
 import math
 
 
+# Add or update decimal-degree coordinate records in session memory.
 def input_coords(state):
-    """Add or update decimal-degree coordinate records in session memory."""
     print("Enter coordinate names and decimal-degree coordinates.")
     print("Enter 0 as the coordinate name when you are finished.")
 

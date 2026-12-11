@@ -1,8 +1,8 @@
 import math
 from select_coordinates import select_coordinates
 
+# Calculate the Haversine distance between two points in meters.
 def haversine_distance(coord1, coord2):
-    """Calculates Haversine distance between two points in meters."""
     earth_radius_meters = 6371008.8
     lat1, lon1 = math.radians(coord1["latitude"]), math.radians(coord1["longitude"])
     lat2, lon2 = math.radians(coord2["latitude"]), math.radians(coord2["longitude"])
@@ -14,8 +14,8 @@ def haversine_distance(coord1, coord2):
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return earth_radius_meters * c
 
+# Sum great-circle distances between consecutive selected coordinates.
 def calc_dist(state):
-    """Sum great-circle distances between consecutive selected coordinates."""
     coordinates = select_coordinates(state, 2, "distance calculation")
     if len(coordinates) < 2:
         return None
