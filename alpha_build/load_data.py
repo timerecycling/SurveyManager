@@ -1,38 +1,52 @@
-# loads coordinates from a JSON file and returns them as a dictionary
+from pathlib import Path
 
-import json
-import os
-
-DATA_FILENAME = os.path.join(os.path.dirname(__file__), "coordinates.json")
+from list_data_files import DATA_DIRECTORY, SAMPLE_FILE, list_data_files, resolve_data_filename
+from read_survey_file import read_survey_file
 
 
+# Read a survey without changing session state.
 def load_data(filename=None):
     if filename is None:
-        filename = input(
-            "File to load (enter a filename or path): "
-        ).strip().strip('"')
+        list_data_files(".json")
+        print(f"Sample survey: {SAMPLE_FILE}")
+        filename = input("File to load (enter a filename or path): ").strip().strip('"')
 
-        if filename == "":
-            print("A filename or path is required.")
-            return None, None
-
-    if not os.path.isabs(filename) and os.path.dirname(filename) == "":
-        filename = os.path.join(os.path.dirname(__file__), filename)
+    if not filename:
+        print("A filename or path is required.")
+        return None, None
 
     try:
-        with open(filename, "r", encoding="utf-8") as coordinate_file:
-            coordinates = json.load(coordinate_file)
-    except FileNotFoundError:
-        print(f"File not found: {filename}")
-        return None, None
-    except (PermissionError, OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        print(f"Could not read {filename}: {error}")
-        return None, None
-
-    if not isinstance(coordinates, dict):
-        print(f"A coordinate file must contain a JSON object: {filename}")
+        path = resolve_data_filename(str(filename), ".json")
+        # Fall back to the bundled sample.
+        if Path(filename).name == str(filename) and path == DATA_DIRECTORY / SAMPLE_FILE.name:
+            try:
+                path.stat()
+            except FileNotFoundError:
+                path = SAMPLE_FILE
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"Could not resolve {filename}: {error}")
         return None, None
 
-    coordinate_label = "coordinate" if len(coordinates) == 1 else "coordinates"
-    print(f"Successfully loaded {len(coordinates)} {coordinate_label} from {filename}.")
-    return coordinates, filename
+    coordinates = read_survey_file(path)
+    if coordinates is None:
+        return None, None
+
+    return coordinates, str(path)
+
+
+# Replace the loaded survey after checking for unsaved edits.
+def load_into_state(state):
+    data, filename = load_data()
+    if data is None:
+        return
+    if state["loaded_dirty"]:
+        confirm = input("Discard unsaved changes to the loaded survey? (y/n): ")
+        if confirm.strip().lower() not in ("y", "yes"):
+            print("Load cancelled.")
+            return
+
+    state["file_data"] = data
+    state["loaded_filename"] = filename
+    state["loaded_dirty"] = False
+    label = "coordinate" if len(data) == 1 else "coordinates"
+    print(f"Successfully loaded {len(data)} {label} from {filename}.")

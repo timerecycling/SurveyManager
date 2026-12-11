@@ -2,21 +2,50 @@ import base64
 import math
 import os
 import time
-import tkinter as tk
 import webbrowser
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from select_coordinates import select_coordinates
 
+try:
+    import tkinter as tk
+except ImportError:
+    tk = None
 
+
+# Display a polygon over OpenStreetMap tiles.
 def geofence(state):
-    """Display selected coordinates over OpenStreetMap tiles."""
     coordinates = select_coordinates(state, 3, "geofence mapping")
 
     if len(coordinates) < 3:
         return
 
+    if tk is None:
+        print("Geofence mapping requires Tkinter.")
+        return
+
+    try:
+        root = tk.Tk()
+    except tk.TclError as error:
+        print(f"Could not open the geofence display: {error}")
+        return
+
+    try:
+        _draw_geofence(root, coordinates)
+    except tk.TclError as error:
+        print(f"Could not display the geofence: {error}")
+    finally:
+        # The window may already be closed.
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+
+
+def _draw_geofence(root, coordinates):
+    reference_longitude = coordinates[0]["longitude"]
     zoom = 18
     tile_left = 0
     tile_top = 0
@@ -24,7 +53,7 @@ def geofence(state):
     tile_bottom = 0
     point_pixels = []
 
-    # Find the closest zoom level that keeps the request to at most 16 tiles.
+    # Choose the highest zoom needing at most 16 tiles.
     while zoom >= 0:
         world_size = 256 * (2**zoom)
         point_pixels = []
@@ -35,9 +64,10 @@ def geofence(state):
                 min(85.05112878, coordinate["latitude"]),
             )
             latitude_radians = math.radians(latitude)
-            pixel_x = (
-                (coordinate["longitude"] + 180) / 360 * world_size
+            longitude = reference_longitude + math.remainder(
+                coordinate["longitude"] - reference_longitude, 360
             )
+            pixel_x = (longitude + 180) / 360 * world_size
             pixel_y = (
                 1
                 - math.log(
@@ -46,6 +76,7 @@ def geofence(state):
                 )
                 / math.pi
             ) / 2 * world_size
+            pixel_y = max(0, min(world_size - 1, pixel_y))
             point_pixels.append((pixel_x, pixel_y))
 
         minimum_x = min(point[0] for point in point_pixels) - 128
@@ -53,8 +84,8 @@ def geofence(state):
         minimum_y = min(point[1] for point in point_pixels) - 128
         maximum_y = max(point[1] for point in point_pixels) + 128
         tile_count = 2**zoom
-        tile_left = max(0, int(minimum_x // 256))
-        tile_right = min(tile_count - 1, int(maximum_x // 256))
+        tile_left = int(minimum_x // 256)
+        tile_right = int(maximum_x // 256)
         tile_top = max(0, int(minimum_y // 256))
         tile_bottom = min(tile_count - 1, int(maximum_y // 256))
         visible_tile_count = (
@@ -78,7 +109,6 @@ def geofence(state):
         print(f"Could not create the OpenStreetMap tile cache: {error}")
         cache_directory = None
 
-    root = tk.Tk()
     root.title("Survey geofence - OpenStreetMap")
     canvas_width = (tile_right - tile_left + 1) * 256
     canvas_height = (tile_bottom - tile_top + 1) * 256
@@ -91,17 +121,18 @@ def geofence(state):
     canvas.pack()
     tile_images = []
 
-    # Draw each required tile once, reusing cached tiles when their TTL is valid.
+    # Reuse cached tiles until they expire.
     for tile_y in range(tile_top, tile_bottom + 1):
         for tile_x in range(tile_left, tile_right + 1):
             tile_filename = None
             expiry_filename = None
-            tile_bytes = None
+            tile_image = None
+            wrapped_x = tile_x % (2**zoom)
 
             if cache_directory is not None:
                 tile_filename = os.path.join(
                     cache_directory,
-                    f"{zoom}_{tile_x}_{tile_y}.png",
+                    f"{zoom}_{wrapped_x}_{tile_y}.png",
                 )
                 expiry_filename = tile_filename + ".expires"
 
@@ -112,14 +143,15 @@ def geofence(state):
 
                         if time.time() < expiration:
                             with open(tile_filename, "rb") as cached_tile:
-                                tile_bytes = cached_tile.read()
-                    except (OSError, ValueError) as error:
+                                encoded_tile = base64.b64encode(cached_tile.read())
+                            tile_image = tk.PhotoImage(master=root, data=encoded_tile, format="png")
+                    except (OSError, ValueError, tk.TclError) as error:
                         print(f"Could not read a cached map tile: {error}")
 
-            if tile_bytes is None:
+            if tile_image is None:
                 tile_url = (
                     "https://tile.openstreetmap.org/"
-                    f"{zoom}/{tile_x}/{tile_y}.png"
+                    f"{zoom}/{wrapped_x}/{tile_y}.png"
                 )
                 request = Request(
                     tile_url,
@@ -130,24 +162,31 @@ def geofence(state):
 
                 try:
                     with urlopen(request, timeout=15) as response:
-                        if response.headers.get("Content-Type", "").split(";")[0] != "image/png":
+                        if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "image/png":
                             print("The map service returned a non-PNG tile.")
-                            root.destroy()
                             return
 
                         tile_bytes = response.read()
                         cache_control = response.headers.get("Cache-Control", "")
                 except HTTPError as error:
                     print(f"OpenStreetMap returned HTTP {error.code}: {error.reason}")
-                    root.destroy()
                     return
                 except URLError as error:
                     print(f"Could not reach OpenStreetMap: {error.reason}")
-                    root.destroy()
                     return
                 except TimeoutError:
                     print("The OpenStreetMap tile request timed out.")
-                    root.destroy()
+                    return
+
+                except (OSError, HTTPException) as error:
+                    print(f"Could not download an OpenStreetMap tile: {error}")
+                    return
+
+                try:
+                    encoded_tile = base64.b64encode(tile_bytes)
+                    tile_image = tk.PhotoImage(master=root, data=encoded_tile, format="png")
+                except tk.TclError as error:
+                    print(f"Could not decode an OpenStreetMap tile: {error}")
                     return
 
                 if cache_directory is not None:
@@ -159,10 +198,9 @@ def geofence(state):
                         if directive.startswith("max-age="):
                             try:
                                 max_age = int(directive.split("=", 1)[1])
-                            except ValueError:
-                                max_age = 0
-
-                            expiration = time.time() + max_age
+                                expiration = time.time() + max_age
+                            except (ValueError, OverflowError):
+                                pass
                             break
 
                     try:
@@ -178,8 +216,6 @@ def geofence(state):
                     except OSError as error:
                         print(f"Could not cache an OpenStreetMap tile: {error}")
 
-            encoded_tile = base64.b64encode(tile_bytes).decode("ascii")
-            tile_image = tk.PhotoImage(data=encoded_tile)
             tile_images.append(tile_image)
             canvas.create_image(
                 (tile_x - tile_left) * 256,
@@ -206,7 +242,7 @@ def geofence(state):
     canvas.create_rectangle(
         4,
         canvas_height - 26,
-        215,
+        min(380, canvas_width - 4),
         canvas_height - 4,
         fill="white",
         outline="white",
@@ -226,5 +262,4 @@ def geofence(state):
             "https://www.openstreetmap.org/copyright"
         ),
     )
-    root._survey_tool_tile_images = tile_images
     root.mainloop()

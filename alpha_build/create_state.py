@@ -1,9 +1,10 @@
+# Initialize separate memory and loaded datasets.
 def create_state():
-    """Create the shared state used by every survey operation."""
     state = {
         "loaded_filename": None,
         "memory": {},
         "file_data": {},
+        "loaded_dirty": False,
     }
 
     return state

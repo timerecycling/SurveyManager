@@ -1,112 +1,139 @@
 import os
-import json
-from list_data_files import list_data_files
+from copy import deepcopy
+from pathlib import Path
+
+from csv_exporter import export_to_csv
+from list_data_files import list_data_files, resolve_data_filename
 from read_survey_file import read_survey_file
 from select_coordinates import select_coordinates
 from write_survey_file import write_survey_file
-from csv_exporter import export_to_csv
-from validator import validate_survey_data
 
+
+# Save or export selected coordinates.
 def save_data(state):
-    """Save or export coordinates from session memory."""
-    data_directory = list_data_files()
-
-    if data_directory is None:
-        return state
-
-    default_filename = state.get("loaded_filename")
-
+    list_data_files()
+    default_filename = state["loaded_filename"]
     if default_filename is None:
-        filename = input(
-            "File to save (enter a name or path): "
-        ).strip().strip('\"')
+        prompt = "File to save (enter a name or path): "
     else:
-        filename = input(
-            f"File to save (blank for {default_filename}): "
-        ).strip().strip('\"')
-        if filename == "":
-            filename = default_filename
-
-    if not filename:
+        prompt = f"File to save (blank to use the name of {default_filename}): "
+    filename = input(prompt).strip().strip('"')
+    if not filename and default_filename is None:
         print("A filename is required.")
         return state
-
-    if not os.path.isabs(filename) and os.path.dirname(filename) == "":
-        filename = os.path.join(data_directory, filename)
 
     print("\nSelect action:")
     print("1. Append to JSON")
     print("2. Write to JSON (replace contents)")
     print("3. Export to CSV")
     mode = input("Select mode (1-3): ").strip()
-
     if mode not in ("1", "2", "3"):
         print("Invalid mode.")
         return state
 
-    # Selection of data
-    selected_coordinates = select_coordinates(state, 1, "saving")
-    if not selected_coordinates:
-        print("No coordinates selected.")
+    if not filename:
+        filename = default_filename
+        if mode == "3":
+            filename = str(Path(filename).with_suffix(".csv"))
+
+    try:
+        path = resolve_data_filename(filename, ".csv" if mode == "3" else ".json")
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"Could not resolve {filename}: {error}")
         return state
 
-    # Option 3: CSV Export
+    selected = select_coordinates(state, 1, "exporting" if mode == "3" else "saving", include_source=True)
+    if not selected:
+        return state
     if mode == "3":
-        if export_to_csv(selected_coordinates, filename):
-            state["loaded_filename"] = filename
+        export_to_csv([coordinate for _, coordinate in selected], path)
         return state
 
-    # JSON Operations (Modes 1 & 2)
-    output_data = {}
-    if mode == "1" and os.path.exists(filename):
-        existing_data = read_survey_file(filename)
-        if existing_data:
-            output_data.update(existing_data)
+    try:
+        path.stat()
+        exists = True
+    except FileNotFoundError:
+        exists = False
+    except OSError as error:
+        print(f"Could not inspect {path}: {error}")
+        return state
 
-    # Option 2: Preview for overwrite
-    if mode == "2" and os.path.exists(filename):
-        print(f"\n--- PREVIEW: Current contents of {filename} ---")
-        try:
-            with open(filename, 'r', encoding='utf-8') as f:
-                preview_data = json.load(f)
-            for k, v in list(preview_data.items())[:3]:
-                print(f"  {k}: {v}")
-            if len(preview_data) > 3:
-                print("  ...")
-        except Exception:
+    output_data = {}
+    if mode == "1" and exists:
+        output_data = read_survey_file(path)
+        if output_data is None:
+            print("Append cancelled because the existing survey could not be read.")
+            return state
+    elif mode == "2" and exists:
+        print(f"\n--- PREVIEW: Current contents of {path} ---")
+        preview = read_survey_file(path)
+        if preview is None:
             print("  [Could not preview existing file content]")
-        
+        else:
+            for name, record in list(preview.items())[:3]:
+                print(f"  {name}: {record}")
+            if len(preview) > 3:
+                print("  ...")
         confirm = input("\nOverwriting this file. Proceed? (y/n): ").strip().lower()
         if confirm not in ("y", "yes"):
             print("Operation cancelled.")
             return state
 
-    # Build the output dictionary
-    skipped_names = []
-    for coord in selected_coordinates:
-        name = coord["coordname"]
-        if mode == "1" and name in output_data:
-            skipped_names.append(name)
-            continue
-        output_data[name] = {
-            "coordname": name,
-            "latitude": coord["latitude"],
-            "longitude": coord["longitude"],
-            "order": coord["order"],
-        }
+    orders = {coordinate["order"] for coordinate in output_data.values()}
+    next_order = max(orders, default=0) + 1
+    selected_sources = {}
+    for source, coordinate in selected:
+        name = coordinate["coordname"]
+        if name in output_data:
+            previous = output_data[name]
+            if name not in selected_sources and previous == coordinate:
+                selected_sources[name] = source
+                continue
+            previous_source = selected_sources.get(name, "Destination file")
+            print(f"Name conflict for {name!r}: {source} and {previous_source}.")
+            print(f"  {source}: ({coordinate['latitude']}, {coordinate['longitude']})")
+            print(f"  {previous_source}: ({previous['latitude']}, {previous['longitude']})")
+            choice = input("Skip incoming, replace existing, or cancel save (s/r/c)? ").strip().lower()
+            if choice in ("s", "skip"):
+                continue
+            if choice not in ("r", "replace"):
+                print("Save cancelled.")
+                return state
+            order = previous["order"]
+        else:
+            order = coordinate["order"]
+            if order in orders:
+                order = next_order
+            orders.add(order)
+            next_order = max(next_order, order + 1)
 
-    # Validation
-    is_valid, err_msg = validate_survey_data(output_data)
-    if not is_valid:
-        print(f"Validation Error: {err_msg}")
-        return state
+        output_data[name] = dict(coordinate, order=order)
+        selected_sources[name] = source
 
-    # Write to file
-    if write_survey_file(filename, output_data):
-        state["loaded_filename"] = filename
-        state["file_data"] = output_data
-        print(f"Successfully saved to {filename}")
-        if skipped_names:
-            print(f"Skipped existing names: {', '.join(skipped_names)}")
-    
+    saving_loaded = (
+        default_filename is not None
+        and os.path.normcase(str(path)) == os.path.normcase(default_filename)
+    )
+    if saving_loaded:
+        if state["loaded_dirty"] and any(
+            output_data.get(name) != coordinate
+            for name, coordinate in state["file_data"].items()
+        ):
+            confirm = input("This save will discard changes or records from the loaded survey. Proceed? (y/n): ")
+            if confirm.strip().lower() not in ("y", "yes"):
+                print("Save cancelled.")
+                return state
+        # Copy nested fields to keep the datasets independent.
+        try:
+            output_data = deepcopy(output_data)
+        except RecursionError as error:
+            print(f"Could not prepare {path} for saving: {error}")
+            return state
+
+    if write_survey_file(path, output_data):
+        if saving_loaded:
+            state["file_data"] = output_data
+            state["loaded_dirty"] = False
+        print(f"Successfully saved to {path}")
+
     return state

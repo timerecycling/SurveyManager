@@ -2,13 +2,20 @@ import json
 import os
 import tempfile
 
+from validator import validate_survey_data
 
+
+# Write survey JSON atomically.
 def write_survey_file(filename, data):
-    """Write coordinate data atomically as formatted UTF-8 JSON."""
-    destination_directory = os.path.dirname(os.path.abspath(filename))
+    valid, error = validate_survey_data(data)
+    if not valid:
+        print(f"Validation error: {error}")
+        return False
+
     temporary_filename = None
 
     try:
+        destination_directory = os.path.dirname(os.path.abspath(filename))
         os.makedirs(destination_directory, exist_ok=True)
 
         with tempfile.NamedTemporaryFile(
@@ -20,7 +27,7 @@ def write_survey_file(filename, data):
             delete=False,
         ) as survey_file:
             temporary_filename = survey_file.name
-            json.dump(data, survey_file, indent=2)
+            json.dump(data, survey_file, indent=2, allow_nan=False)
             survey_file.write("\n")
             survey_file.flush()
 
@@ -34,7 +41,7 @@ def write_survey_file(filename, data):
     except PermissionError:
         print(f"Permission denied while writing: {filename}")
         return False
-    except OSError as error:
+    except (OSError, ValueError, TypeError, RecursionError) as error:
         print(f"Could not write {filename}: {error}")
         return False
     finally:

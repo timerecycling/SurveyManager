@@ -1,88 +1,74 @@
-import math
+from validator import valid_coordinate_name, valid_degrees
 
 
+# Edit coordinates in the selected dataset.
 def input_coords(state):
-    """Add or update decimal-degree coordinate records in session memory."""
+    print("1. Session memory")
+    print("2. Loaded file")
+    source = input("Edit which source (1-2, 0 to cancel)? ").strip()
+    if source == "1":
+        dataset = state["memory"]
+        label = "session memory"
+    elif source == "2":
+        if state["loaded_filename"] is None:
+            print("Load a JSON file before editing loaded coordinates.")
+            return state
+        dataset = state["file_data"]
+        label = "loaded data"
+    else:
+        if source != "0":
+            print("Choose 1 or 2.")
+        return state
+
     print("Enter coordinate names and decimal-degree coordinates.")
     print("Enter 0 as the coordinate name when you are finished.")
 
     while True:
         coordname = input("Coordinate name: ").strip()
 
-        if coordname == "":
-            print("Coordinate name cannot be blank.")
-            continue
-
         if coordname == "0":
             break
-
-        if "," in coordname:
-            print("Coordinate names cannot contain commas.")
+        if not valid_coordinate_name(coordname):
+            print("Enter a non-blank name without commas or control characters.")
             continue
 
-        existing = state["memory"].get(coordname)
-
+        existing = dataset.get(coordname)
         if existing is not None:
             update = input(f"Update existing coordinate {coordname}? (y/n): ").strip().lower()
-
             if update not in ("y", "yes"):
                 print(f"Keeping existing coordinate {coordname}.")
                 continue
-
-            print(f"Updating {coordname}.")
-        else:
-            print(f"Adding {coordname}.")
-
-        while True:
-            latitude_text = input("Latitude (-90 to 90): ").strip()
-
-            try:
-                latitude = float(latitude_text)
-            except ValueError:
-                print("Enter a valid number for latitude.")
-                continue
-
-            if not math.isfinite(latitude) or latitude < -90 or latitude > 90:
-                print("Latitude must be between -90 and 90.")
-                continue
-
-            break
-
-        while True:
-            longitude_text = input("Longitude (-180 to 180): ").strip()
-
-            try:
-                longitude = float(longitude_text)
-            except ValueError:
-                print("Enter a valid number for longitude.")
-                continue
-
-            if not math.isfinite(longitude) or longitude < -180 or longitude > 180:
-                print("Longitude must be between -180 and 180.")
-                continue
-
-            break
-
-        if existing is not None:
             order = existing["order"]
         else:
-            order = 1
+            order = max((coordinate["order"] for coordinate in dataset.values()), default=0)
+            order = max(0, order) + 1
+            try:
+                str(order)
+            except ValueError:
+                print("The existing order is too large to assign the next coordinate number.")
+                return state
 
-            for coordinate in state["memory"].values():
-                if coordinate["order"] >= order:
-                    order = coordinate["order"] + 1
+        record = dict(existing) if existing is not None else {}
+        for field, limit in (("latitude", 90), ("longitude", 180)):
+            while True:
+                text = input(f"{field.capitalize()} (-{limit} to {limit}): ").strip()
+                try:
+                    value = float(text)
+                except (ValueError, OverflowError):
+                    print(f"Enter a valid number for {field}.")
+                    continue
+                if not valid_degrees(value, limit):
+                    print(f"{field.capitalize()} must be between -{limit} and {limit}.")
+                    continue
+                record[field] = value
+                break
 
-        state["memory"][coordname] = {
-            "coordname": coordname,
-            "latitude": latitude,
-            "longitude": longitude,
-            "order": order,
-        }
+        record.update(coordname=coordname, order=order)
+        dataset[coordname] = record
+        if source == "2" and record != existing:
+            state["loaded_dirty"] = True
 
-        if existing is not None:
-            print(f"Successfully updated {coordname}.")
-        else:
-            print(f"Successfully added {coordname} to session memory.")
+        action = "updated" if existing is not None else "added"
+        print(f"Successfully {action} {coordname} in {label}.")
 
     return state
-

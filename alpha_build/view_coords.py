@@ -1,23 +1,21 @@
 from select_coordinates import select_coordinates
 
 
+# Display the selected coordinates.
 def view_coords(state):
-    """Display selected coordinate records from session or file data."""
-    coordinates = select_coordinates(state, 1, "viewing")
-
-    if len(coordinates) == 0:
-        print("No coordinates to display.")
+    entries = select_coordinates(state, 1, "viewing", include_source=True)
+    if not entries:
         return
 
-    coordinate_label = "coordinate" if len(coordinates) == 1 else "coordinates"
-    print(f"\nDisplaying {len(coordinates)} {coordinate_label}.")
-    print("Coordinate       Latitude       Longitude       Order")
-    print("-" * 58)
+    label = "coordinate" if len(entries) == 1 else "coordinates"
+    print(f"\nDisplaying {len(entries)} {label}.")
+    name_width = max(16, max(len(coordinate["coordname"]) for _, coordinate in entries))
+    print(f"{'Source':<8} {'Coordinate':<{name_width}} {'Latitude':>12} {'Longitude':>12} {'Order':>8}")
+    print("-" * (name_width + 44))
 
-    for coordinate in coordinates:
+    for source, coordinate in entries:
         print(
-            f"{coordinate['coordname']:<16}"
-            f"{coordinate['latitude']:>14.6f}"
-            f"{coordinate['longitude']:>16.6f}"
-            f"{coordinate['order']:>10}"
+            f"{source:<8} {coordinate['coordname']:<{name_width}} "
+            f"{coordinate['latitude']:>12.6f} {coordinate['longitude']:>12.6f} "
+            f"{coordinate['order']:>8}"
         )

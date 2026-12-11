@@ -1,110 +1,75 @@
-def select_coordinates(state, minimum, purpose):
-    """Prompt for a coordinate source and return selected records in order."""
+# Select coordinates in traversal order.
+def select_coordinates(state, minimum, purpose, *, include_source=False):
     while True:
         print(f"\nSelect coordinates for {purpose}:")
         print("1. Session memory")
         print("2. Loaded file")
         print("3. Both")
-        source_choice = input("Source (1-3): ").strip()
+        source_choice = input("Source (1-3, 0 to cancel): ").strip()
 
+        if source_choice == "0":
+            return []
         if source_choice == "1":
-            sources = ["memory"]
+            sources = ("memory",)
         elif source_choice == "2":
-            sources = ["file_data"]
+            sources = ("file_data",)
         elif source_choice == "3":
-            sources = ["file_data", "memory"]
+            sources = ("file_data", "memory")
         else:
             print("Choose 1, 2, or 3.")
             continue
+        break
 
-        entries = []
+    labels = {"memory": "Memory", "file_data": "Loaded"}
+    entries = [
+        (labels[source], coordinate)
+        for source in sources
+        for coordinate in state[source].values()
+    ]
+    if len(entries) < minimum:
+        print(f"Need at least {minimum} coordinate(s) for {purpose}. This source has {len(entries)}.")
+        return []
 
-        for source in sources:
-            for coordinate in state[source].values():
-                entries.append((source, coordinate))
+    # Break order ties in favor of loaded entries.
+    entries.sort(key=lambda entry: entry[1]["order"])
+    for index, (source, coordinate) in enumerate(entries, 1):
+        print(
+            f"{index}. [{source}] {coordinate['coordname']} "
+            f"({coordinate['latitude']}, {coordinate['longitude']}) "
+            f"order {coordinate['order']}"
+        )
 
-        if len(entries) == 0:
-            print("There are no coordinates in that source.")
-            return []
-
-        for index in range(len(entries)):
-            source, coordinate = entries[index]
-            print(
-                f"{index + 1}. [{source}] {coordinate['coordname']} "
-                f"({coordinate['latitude']}, {coordinate['longitude']}) "
-                f"order {coordinate['order']}"
-            )
-
-        selection_text = input(
-            "Coordinate numbers, ranges, or 'all'; blank for all: "
+    while True:
+        selection = input(
+            "Coordinate numbers, ranges, or 'all' (blank for all, 0 to cancel): "
         ).strip().lower()
+        if selection == "0":
+            return []
+        if selection in ("", "all"):
+            selected = entries
+            break
 
-        if selection_text == "" or selection_text == "all":
-            selected_indexes = list(range(len(entries)))
-        else:
-            selected_indexes = []
-            invalid_selection = False
+        indexes = {}
+        try:
+            for value in selection.split(","):
+                start_text, separator, end_text = value.partition("-")
+                start = int(start_text)
+                end = int(end_text) if separator else start
+                if not 1 <= start <= end <= len(entries):
+                    raise ValueError
+                for index in range(start - 1, end):
+                    indexes[index] = None
+        except ValueError:
+            print("Enter numbers or ranges within the displayed list.")
+            continue
 
-            for value in selection_text.replace(" ", "").split(","):
-                if "-" in value:
-                    boundaries = value.split("-")
-
-                    if len(boundaries) != 2:
-                        print("Enter coordinate numbers separated by commas or ranges.")
-                        invalid_selection = True
-                        break
-
-                    try:
-                        start = int(boundaries[0])
-                        end = int(boundaries[1])
-                    except ValueError:
-                        print("Enter coordinate numbers separated by commas or ranges.")
-                        invalid_selection = True
-                        break
-
-                    if start < 1 or end < 1 or start > end:
-                        print("A selected range is outside the displayed list.")
-                        invalid_selection = True
-                        break
-
-                    range_indexes = range(start - 1, end)
-
-                    if end > len(entries):
-                        print("A selected number is outside the displayed list.")
-                        invalid_selection = True
-                        break
-
-                    for selected_index in range_indexes:
-                        if selected_index not in selected_indexes:
-                            selected_indexes.append(selected_index)
-                else:
-                    try:
-                        selected_index = int(value) - 1
-                    except ValueError:
-                        print("Enter coordinate numbers separated by commas or ranges.")
-                        invalid_selection = True
-                        break
-
-                    if selected_index < 0 or selected_index >= len(entries):
-                        print("A selected number is outside the displayed list.")
-                        invalid_selection = True
-                        break
-
-                    if selected_index not in selected_indexes:
-                        selected_indexes.append(selected_index)
-
-            if invalid_selection:
-                continue
-
-        if len(selected_indexes) < minimum:
+        if len(indexes) < minimum:
             print(f"Select at least {minimum} coordinate(s).")
             continue
 
-        selected_coordinates = []
+        selected = [entries[index] for index in indexes]
+        break
 
-        for selected_index in selected_indexes:
-            source, coordinate = entries[selected_index]
-            selected_coordinates.append(coordinate)
-
-        selected_coordinates.sort(key=lambda coordinate: coordinate["order"])
-        return selected_coordinates
+    if include_source:
+        return selected
+    return [coordinate for _, coordinate in selected]
