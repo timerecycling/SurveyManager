@@ -1,7 +1,9 @@
 import csv
 import os
 import tempfile
+
 from list_data_files import resolve_data_filename
+from write_survey_file import move_into_place
 
 
 # Write coordinates to CSV after overwrite confirmation.
@@ -11,6 +13,7 @@ def export_to_csv(coordinates, filename):
         return False
 
     temporary_filename = None
+    overwrite = False
     try:
         path = resolve_data_filename(str(filename), ".csv")
         try:
@@ -22,6 +25,7 @@ def export_to_csv(coordinates, filename):
             if confirm not in ("y", "yes"):
                 print("Export cancelled.")
                 return False
+            overwrite = True
 
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
@@ -39,8 +43,7 @@ def export_to_csv(coordinates, filename):
             writer.writeheader()
             writer.writerows(coordinates)
 
-        os.replace(temporary_filename, path)
-        temporary_filename = None
+        move_into_place(temporary_filename, path, overwrite=overwrite)
     except (OSError, ValueError, TypeError, RuntimeError, csv.Error) as error:
         print(f"Failed to export CSV: {error}")
         return False

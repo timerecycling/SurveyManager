@@ -5,8 +5,18 @@ import tempfile
 from validator import validate_survey_data
 
 
+# Move a complete file into place without replacing an unapproved destination.
+def move_into_place(temporary_filename, filename, *, overwrite):
+    if overwrite:
+        os.replace(temporary_filename, filename)
+    elif os.name == "nt":
+        os.rename(temporary_filename, filename)
+    else:
+        os.link(temporary_filename, filename)
+
+
 # Write survey JSON atomically.
-def write_survey_file(filename, data):
+def write_survey_file(filename, data, *, overwrite=True):
     valid, error = validate_survey_data(data)
     if not valid:
         print(f"Validation error: {error}")
@@ -36,8 +46,7 @@ def write_survey_file(filename, data):
             except OSError:
                 pass
 
-        os.replace(temporary_filename, filename)
-        temporary_filename = None
+        move_into_place(temporary_filename, filename, overwrite=overwrite)
     except PermissionError:
         print(f"Permission denied while writing: {filename}")
         return False

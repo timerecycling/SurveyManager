@@ -4,7 +4,6 @@ import math
 from validator import validate_survey_data
 
 
-# Reject duplicate keys while parsing JSON objects.
 def _reject_duplicate_keys(pairs):
     data = {}
 

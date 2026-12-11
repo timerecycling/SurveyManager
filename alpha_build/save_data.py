@@ -130,7 +130,7 @@ def save_data(state):
             print(f"Could not prepare {path} for saving: {error}")
             return state
 
-    if write_survey_file(path, output_data):
+    if write_survey_file(path, output_data, overwrite=exists):
         if saving_loaded:
             state["file_data"] = output_data
             state["loaded_dirty"] = False
